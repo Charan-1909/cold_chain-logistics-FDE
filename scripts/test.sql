@@ -1,0 +1,1 @@
+select count(*) as total_rows from dbo.TBL_SC_FLEET_HIST_RAW; 
