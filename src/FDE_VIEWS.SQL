@@ -1,0 +1,19 @@
+USE logistics_db;
+GO
+
+IF OBJECT_ID(N'FDE_VIEWS.AgentAuditLog', N'U') IS NULL
+BEGIN
+    CREATE TABLE FDE_VIEWS.AgentAuditLog (
+        LogID        INT IDENTITY(1,1) PRIMARY KEY,
+        LoggedAtUtc  DATETIME2(3) NOT NULL DEFAULT SYSUTCDATETIME(),
+        SessionID    VARCHAR(50) NULL,
+        NodeExecuted VARCHAR(50) NULL,
+        ToolName     VARCHAR(100) NULL,
+        Content      NVARCHAR(MAX) NULL
+    );
+END;
+GO
+
+GRANT INSERT ON FDE_VIEWS.AgentAuditLog TO USR_FDE_RO;
+DENY SELECT, UPDATE, DELETE ON FDE_VIEWS.AgentAuditLog TO USR_FDE_RO;
+GO

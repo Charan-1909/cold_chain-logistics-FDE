@@ -1,37 +1,53 @@
 -- ====================================================================
--- FDE ENTERPRISE SECURITY & SEMANTIC LAYER SCRIPT
--- Purpose: Protect the legacy DB from LLM hallucinations and mutations
+-- PART 1: Server-level login (run in master)
 -- ====================================================================
-
--- 1. Create a dedicated schema for our clean AI views
-CREATE SCHEMA FDE_VIEWS;
-GO -- GO only works inside Microsoft terminal tools.
-
--- 2. Create the Semantic View (Translating legacy junk to clean English)
-CREATE VIEW FDE_VIEWS.VW_ACTIVE_FLEET AS
-SELECT 
-    TS_UTC AS [Timestamp],
-    V_LAT AS [Latitude],
-    V_LON AS [Longitude],
-    CAST(IOT_TEMP_VAL_C AS FLOAT) AS [Current_Temperature_C],
-    CGO_COND_CD AS [Cargo_Condition_Code],
-    RISK_CLS_TXT AS [Risk_Classification],
-    DELAY_PROB_DEC AS [Delay_Probability],
-    PRT_CNG_LVL AS [Port_Congestion_Level],
-    RT_RSK_IDX AS [Route_Risk_Index]
-FROM dbo.TBL_SC_FLEET_HIST_RAW;
+-- ====================================================================
+-- PART 1: Server-level login (run in master)
+-- ====================================================================
+USE master;
 GO
 
--- 3. Create a strict Read-Only Login and User for the AI Agent
-CREATE LOGIN USR_FDE_RO WITH PASSWORD = 'AgentPassword2026!';
-CREATE USER USR_FDE_RO FOR LOGIN USR_FDE_RO;
+IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'USR_FDE_RO')
+BEGIN
+    CREATE LOGIN USR_FDE_RO WITH PASSWORD = 'AgentPassword2026!';
+END;
 GO
 
--- 4. Grant access ONLY to the semantic view, explicitly denying everything else
+-- ====================================================================
+-- PART 2: Schema, semantic view, user, and least-privilege grants
+-- ====================================================================
+USE logistics_db;
+GO
+
+IF SCHEMA_ID(N'FDE_VIEWS') IS NULL
+    EXEC('CREATE SCHEMA FDE_VIEWS');
+GO
+
+CREATE OR ALTER VIEW FDE_VIEWS.VW_ACTIVE_FLEET AS
+SELECT
+    timestamp                AS [Timestamp],
+    vehicle_gps_latitude     AS [Latitude],
+    vehicle_gps_longitude    AS [Longitude],
+    TRY_CAST(iot_temperature AS FLOAT) AS [Current_Temperature_C],
+    cargo_condition_status   AS [Cargo_Condition_Code],
+    risk_classification      AS [Risk_Classification],
+    delay_probability        AS [Delay_Probability],
+    port_congestion_level    AS [Port_Congestion_Level],
+    route_risk_level         AS [Route_Risk_Index]
+FROM dbo.supply_chain_staging;
+GO
+
+IF USER_ID(N'USR_FDE_RO') IS NULL
+    CREATE USER USR_FDE_RO FOR LOGIN USR_FDE_RO;
+GO
+
+-- Grant only the semantic view
 GRANT SELECT ON FDE_VIEWS.VW_ACTIVE_FLEET TO USR_FDE_RO;
-DENY SELECT ON dbo.TBL_SC_FLEET_HIST_RAW TO USR_FDE_RO;
+
+-- Explicitly block direct reads on the raw staging table
+DENY SELECT ON dbo.supply_chain_staging TO USR_FDE_RO;
+
+-- Block mutations and DDL in dbo (note: views in FDE_VIEWS still read dbo.supply_chain_staging
+-- via ownership chaining as long as both are owned by dbo / same owner)
 DENY INSERT, UPDATE, DELETE, ALTER ON SCHEMA::dbo TO USR_FDE_RO;
 GO
-
--- # About line 33 :
--- ON SCHEMA::dbo: The dbo (Database Owner) schema is the default folder structure where your python ingestion script just dumped the TBL_SC_FLEET_HIST_RAW table. This target applies the rules to every single table or view currently inside dbo, or any tables you might add there in the future.
