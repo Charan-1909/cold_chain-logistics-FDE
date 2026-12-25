@@ -89,7 +89,7 @@ def query_telemetry_db(sql_query: str) -> str:
     connection_string = (
             f"DRIVER={{ODBC Driver 18 for SQL Server}};"
             f"SERVER={db_host},{db_port};"
-            f"DATABASE=master;"
+            f"DATABASE=logistics_db;"
             f"UID={db_user};"
             f"PWD={db_password};"
             f"Encrypt=no;"
